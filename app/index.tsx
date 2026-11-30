@@ -1,29 +1,36 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, StyleSheet, Alert, ActivityIndicator, Text } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
+import * as Location from 'expo-location';
 import { MapComponent } from '../components/Map';
 import { useDatabase } from '../contexts/DatabaseContext';
 import { Marker } from '../types';
+import { 
+  requestLocationPermissions, 
+  startLocationUpdate, 
+  calculateDistance 
+} from '../services/location';
+import { notificationManager } from '../services/notifications';
+
+const PROXIMITY_THRESHOLD = 100; // Метры
 
 export default function MapScreen() {
   const router = useRouter();
   const { getMarkers, addMarker, isLoading, error } = useDatabase();
   const [markers, setMarkers] = useState<Marker[]>([]);
+  const [userLocation, setUserLocation] = useState<Location.LocationObject | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
 
   const loadMarkers = useCallback(async () => {
     try {
-      console.log('Loading markers from database...');
       const data = await getMarkers();
       setMarkers(data);
-      console.log(`Loaded ${data.length} markers successfully`);
     } catch (err) {
       console.error('Failed to load markers:', err);
       Alert.alert('Error', 'Failed to load markers from the database.');
     }
   }, [getMarkers]);
 
-  // useFocusEffect загружает данные при первом рендере (когда isLoading станет false)
-  // и ПЕРЕЗАГРУЖАЕТ их каждый раз, когда экран получает фокус
   useFocusEffect(
     useCallback(() => {
       if (!isLoading && !error) {
@@ -32,11 +39,64 @@ export default function MapScreen() {
     }, [isLoading, error, loadMarkers])
   );
 
+  useEffect(() => {
+    let locationSubscription: Location.LocationSubscription | undefined;
+
+    const setupLocation = async () => {
+      try {
+        const hasPermission = await requestLocationPermissions();
+        const hasNotifPermission = await notificationManager.requestPermissions();
+
+        if (!hasPermission) {
+          setLocationError('Location permission is required for this feature.');
+          return;
+        }
+        
+        if (!hasNotifPermission) {
+          console.warn('Notification permissions denied. Proximity alerts will not work.');
+        }
+
+        locationSubscription = await startLocationUpdate((location) => {
+          setUserLocation(location);
+          checkProximity(location, markers);
+        });
+      } catch (err) {
+        console.error('Location setup error:', err);
+        setLocationError('Failed to initialize location services.');
+      }
+    };
+
+    setupLocation();
+
+    return () => {
+      if (locationSubscription) {
+        locationSubscription.remove();
+      }
+      notificationManager.clearAll();
+    };
+  }, [markers]);
+
+  const checkProximity = (currentLocation: Location.LocationObject, currentMarkers: Marker[]) => {
+    currentMarkers.forEach((marker) => {
+      const distance = calculateDistance(
+        currentLocation.coords.latitude,
+        currentLocation.coords.longitude,
+        marker.latitude,
+        marker.longitude
+      );
+
+      if (distance <= PROXIMITY_THRESHOLD) {
+        notificationManager.showNotification(marker.id, `Marker #${marker.id}`);
+      } else {
+        notificationManager.removeNotification(marker.id);
+      }
+    });
+  };
+
   const handleLongPress = async (coordinate: { latitude: number; longitude: number }) => {
     try {
-      console.log(`Adding marker at ${coordinate.latitude}, ${coordinate.longitude}`);
       await addMarker(coordinate.latitude, coordinate.longitude);
-      await loadMarkers(); // Мгновенное обновление после добавления
+      await loadMarkers();
       Alert.alert('Success', 'Marker saved to database.');
     } catch (err) {
       console.error('Failed to save marker:', err);
@@ -62,17 +122,22 @@ export default function MapScreen() {
     );
   }
 
-  if (error) {
+  if (error || locationError) {
     return (
       <View style={styles.centerContainer}>
-        <Text style={styles.errorText}>Critical database error: {error.message}</Text>
+        <Text style={styles.errorText}>{error ? error.message : locationError}</Text>
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <MapComponent markers={markers} onLongPress={handleLongPress} onMarkerPress={handleMarkerPress} />
+      <MapComponent 
+        markers={markers} 
+        userLocation={userLocation}
+        onLongPress={handleLongPress} 
+        onMarkerPress={handleMarkerPress} 
+      />
     </View>
   );
 }

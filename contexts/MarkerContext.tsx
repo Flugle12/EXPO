@@ -10,23 +10,23 @@
 // const MarkerContext = createContext<MarkerContextType | undefined>(undefined);
 
 // export const MarkerProvider = ({ children }: { children: ReactNode }) => {
-//   const [markers, setMarkers] = useState<MarkerData[]>([]);
+// const [markers, setMarkers] = useState<MarkerData[]>([]);
 
-//   const addMarker = (marker: MarkerData) => {
-//     setMarkers((prev) => [...prev, marker]);
-//   };
+// const addMarker = (marker: MarkerData) => {
+//   setMarkers((prev) => [...prev, marker]);
+// };
 
-//   const updateMarkerImages = (markerId: string, images: ImageData[]) => {
-//     setMarkers((prev) =>
-//       prev.map((m) => (m.id === markerId ? { ...m, images } : m))
-//     );
-//   };
-
-//   return (
-//     <MarkerContext.Provider value={{ markers, addMarker, updateMarkerImages }}>
-//       {children}
-//     </MarkerContext.Provider>
+// const updateMarkerImages = (markerId: string, images: ImageData[]) => {
+//   setMarkers((prev) =>
+//     prev.map((m) => (m.id === markerId ? { ...m, images } : m))
 //   );
+// };
+
+// return (
+//   <MarkerContext.Provider value={{ markers, addMarker, updateMarkerImages }}>
+//     {children}
+//   </MarkerContext.Provider>
+// );
 // };
 
 // export const useMarkers = () => {

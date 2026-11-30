@@ -37,3 +37,8 @@ web-build/
 # IDE
 .vscode/
 .idea/
+
+npm-debug.log
+yarn-error.log
+*.db
+*.db-journal
